@@ -6,6 +6,8 @@ import atexit
 import os
 import shutil
 
+DEBUG = True
+
 # MQTT client class
 class MQTTClient:
     def __init__(self, host, username, password):
@@ -35,13 +37,14 @@ class MQTTClient:
     def on_connect(self, client, userdata, flags, reason_code, properties=None):
         if reason_code == 0:
             if not self.is_connected:
-                print("Connected to broker")
+                if DEBUG: print("Connected to broker")
             self.is_connected = True
         else:
-            print(f"Failed to connect, return code {reason_code}")
+            print(f"Failed to connect, reason: {reason_code}")
 
     def on_message(self, client, userdata, message):
-        #print('Message received at topic: ' + message.topic)
+        if DEBUG: print('Message received at topic: ' + message.topic)
+        if DEBUG: print(message.payload)
         if message.payload.startswith(b'\x06\x70'):
             self.pong_received = True
             try:
@@ -54,7 +57,7 @@ class MQTTClient:
                 self.wait_restart = True
         elif message.payload.startswith(b'\x06\x68'):
             file_list = message.payload[2:].decode('UTF-8')
-            #print(file_list)
+            if DEBUG: print(file_list)
             for file in file_list.split(','):
                 if '.' in file.strip():
                     self.files_to_transfer.append(file.strip())
@@ -71,10 +74,6 @@ class MQTTClient:
             size_int = 0
             if 'bytes' in size:
                 size_int = int(size.replace(' bytes', '').strip(), 10)
-            # elif 'KB' in size:
-            #     size_int = int(size.replace(' KB', '').strip()) * 1024
-            # elif 'MB' in size:
-            #     size_int = int(size.replace(' MB', '').strip()) * 1048576
             try:
                 final_content = content[2].encode('utf-8')
             except:
@@ -101,7 +100,7 @@ class MQTTClient:
     def subscribe(self, topic):
         if self.is_connected:
             self.client.subscribe(topic)
-            #print(f"Subscribed to topic {topic}")
+            if DEBUG: print(f"Subscribed to topic {topic}")
         else:
             print("Client is not connected. Please connect first.")
 
@@ -155,20 +154,23 @@ def process_arguments():
     return cmd_parser.parse_args()
 
 if __name__ == "__main__":
+    os.makedirs('/hosts/', exist_ok=True)
+    os.chdir('/hosts/')
     args = process_arguments()
     if args.user is None or args.device is None:
         raise ValueError("Please provide a username and device_id")
-    #print(args)
+    if DEBUG: print(args)
     if args.command == 'sync':
         if args.erase:
             shutil.rmtree(args.user, ignore_errors=True)
         os.makedirs(args.user, exist_ok=True)
         os.chdir(args.user)
         mqtt_client = connect_subscribe(args.host, args.user, args.device)
+        mqtt_client.wait_pong()
         mqtt_client.publish(topic='d' + args.device, message=b'\x06\x00')
         while mqtt_client.files_transferred != 0:
             time.sleep(1)
-    if args.command == 'push':
+    elif args.command == 'push':
         os.chdir(args.user)
         with open(args.file, 'rb') as f:
             content = f.read()
@@ -179,3 +181,5 @@ if __name__ == "__main__":
                 time.sleep(1)
             time.sleep(5)
             mqtt_client.wait_pong()
+    else:
+        print('Unknown command!')
