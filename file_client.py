@@ -134,7 +134,7 @@ def connect_subscribe(host, user, device_id):
 
     mqtt_client = MQTTClient(host, user, device_id)
     mqtt_client.connect()
-    mqtt_client.subscribe('u' + device_id)
+    mqtt_client.subscribe('sg/d/' + device_id + '/e')
     mqtt_client.subscribe('u' + device_id + '/fcota')
     atexit.register(mqtt_client.disconnect)
     return mqtt_client
@@ -154,8 +154,8 @@ def process_arguments():
     return cmd_parser.parse_args()
 
 if __name__ == "__main__":
-    os.makedirs('/hosts/', exist_ok=True)
-    os.chdir('/hosts/')
+    os.makedirs('hosts/', exist_ok=True)
+    os.chdir('hosts/')
     args = process_arguments()
     if args.user is None or args.device is None:
         raise ValueError("Please provide a username and device_id")
@@ -167,7 +167,7 @@ if __name__ == "__main__":
         os.chdir(args.user)
         mqtt_client = connect_subscribe(args.host, args.user, args.device)
         mqtt_client.wait_pong()
-        mqtt_client.publish(topic='d' + args.device, message=b'\x06\x00')
+        mqtt_client.publish(topic='sg/u/' + args.user + '/e', message=b'\x06\x00')
         while mqtt_client.files_transferred != 0:
             time.sleep(1)
     elif args.command == 'push':
